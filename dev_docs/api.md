@@ -151,6 +151,7 @@ There is also an annotated handler path `api/sensors/device/{device_id}`, but th
 | `GET` | `/api/measurements/latest/all` | Latest measurement per device/sensor pair | None | `Measurement[]` |
 | `GET` | `/api/measurements/count` | Total measurement count | None | JSON number |
 | `GET` | `/api/measurements/range` | Measurements in a date range | `start` required, `end` optional | `Measurement[]` |
+| `GET` | `/api/devices/{device_id}/sensors/{sensor_id}/measurements/history` | Historical summaries for one series | Required `resolution` (`hourly` or `daily`), `start`, `end` | `MeasurementBucket[]` |
 | `GET` | `/api/devices/{device_id}/measurements` | Most recent measurements for a device, chronological order | `limit` optional (default `1000`, clamped to `1..=10000`) | `Measurement[]` |
 | `GET` | `/api/devices/{device_id}/sensors/{sensor_id}/measurements` | Most recent measurements for a device/sensor pair, chronological order | `limit` optional (default `1000`, clamped to `1..=10000`) | `Measurement[]` |
 | `GET` | `/api/devices/{device_id}/sensors/{sensor_id}/measurements/latest` | Latest measurement for a device/sensor pair | None | `Measurement` |
@@ -192,6 +193,8 @@ Invalid combinations return `400`. Posting a strike or earthquake for a device t
 ```
 
 `/api/measurements` and the per-device measurement lists are intentionally bounded so they cannot load the whole table into memory; use `/api/measurements/range` for time windows.
+
+For summary history, `start` and `end` are inclusive RFC 3339 bounds on **bucket starts**, not on individual samples. Each returned `{start, min, max, avg, count}` summarizes the available readings for its UTC hour or day. Results are chronological; empty buckets are omitted and a series with no matching buckets returns `[]`. A reversed range returns HTTP 400. For example, `?resolution=daily&start=2026-01-01T00:00:00Z&end=2026-01-31T00:00:00Z` selects January's daily buckets. Summaries can outlive the underlying raw readings.
 
 `/api/measurements/range` expects RFC 3339 / ISO 8601 timestamps, for example:
 

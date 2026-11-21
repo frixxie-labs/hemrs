@@ -9,6 +9,83 @@
     "version": "0.39.0"
   },
   "paths": {
+    "/api/devices/{device_id}/sensors/{sensor_id}/measurements/history": {
+      "get": {
+        "tags": [
+          "measurements"
+        ],
+        "operationId": "fetch_history",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "sensor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "description": "Earliest bucket start to include (RFC 3339).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "description": "Latest bucket start to include (RFC 3339).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "resolution",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BucketWidth"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nonempty UTC buckets ordered by start, with inclusive bounds on bucket starts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MeasurementBucket"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid range or resolution"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/metrics": {
       "get": {
         "tags": [],
@@ -1098,6 +1175,13 @@
   },
   "components": {
     "schemas": {
+      "BucketWidth": {
+        "type": "string",
+        "enum": [
+          "hourly",
+          "daily"
+        ]
+      },
       "Coordinates": {
         "type": "object",
         "description": "A WGS 84 position, stored as a PostGIS `geography(Point, 4326)`.",
@@ -1243,6 +1327,38 @@
           "value": {
             "type": "number",
             "format": "float"
+          }
+        }
+      },
+      "MeasurementBucket": {
+        "type": "object",
+        "required": [
+          "start",
+          "min",
+          "max",
+          "avg",
+          "count"
+        ],
+        "properties": {
+          "avg": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "max": {
+            "type": "number",
+            "format": "float"
+          },
+          "min": {
+            "type": "number",
+            "format": "float"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

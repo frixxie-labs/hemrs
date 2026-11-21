@@ -3,7 +3,7 @@
 ## Orientation
 - Read `dev_docs/agent-guide.md` first for detailed repo context; keep this file compact.
 - Service boundaries: `backend/` is Rust/Axum + SQLx/Postgres, `frontend/` is Fresh/Deno/Preact, `plotter/` is FastAPI/Matplotlib SVG rendering.
-- Backend entrypoints: `backend/src/main.rs` starts runtime/tasks; `backend/src/handlers/mod.rs` wires all routes/OpenAPI/middleware; domain SQL lives in `backend/src/{devices,sensors,measurements}.rs`.
+- Backend entrypoints: `backend/src/main.rs` starts runtime/tasks; `backend/src/handlers/mod.rs` composes feature routers, OpenAPI, and middleware; domain SQL lives in `backend/src/{devices,sensors,measurements}.rs`.
 - Frontend entrypoints: `frontend/main.ts`, `frontend/routes/_app.tsx`, `frontend/routes/_layout.tsx`; backend calls should stay in `frontend/lib/*.ts`.
 - Plotter entrypoints: `plotter/app.py`, `plotter/backend_client.py`, `plotter/models.py`.
 
@@ -26,7 +26,7 @@
 - Frontend and plotter Dockerfiles both expose port `8000`; do not run both on the same host port without changing one.
 
 ## Change Coupling
-- Backend route changes require updating `backend/src/handlers/mod.rs`; public API/schema changes should also update `utoipa` registrations and `dev_docs/api.md`.
+- Register backend routes in the owning `backend/src/handlers/` feature module; update OpenAPI registrations in `handlers/mod.rs`, regenerate `dev_docs/openapi.json` with `just openapi`, and update `dev_docs/api.md` for public API changes.
 - Measurement response shape changes touch Rust `Measurement` SQL queries, frontend `Measurement` interface, plotter Pydantic `Measurement`, and tests.
 - Database changes require a new file in `backend/migrations/`, SQLx metadata refresh, and `dev_docs/database.md` updates.
 - New plotter charts should prepare data in `plotter/chart_data.py`, use `_fig_to_svg`, `_apply_kanagawa`, and `_kanagawa_color` in `plotter/rendering.py`, and cache routes with `_cache_key` in `plotter/app.py`; expose a `frontend/lib/plotter.ts` helper if the UI consumes them.

@@ -1,4 +1,5 @@
 use anyhow::Context;
+use axum::routing::{delete, get, post, put};
 use axum::{
     Json,
     extract::{Path, State},
@@ -12,6 +13,20 @@ use crate::{
 };
 
 use super::error::HandlerError;
+
+pub(super) fn router(pool: PgPool) -> axum::Router {
+    axum::Router::new()
+        .route("/sensors", get(fetch_sensors))
+        .route("/sensors", post(insert_sensor))
+        .route("/sensors", delete(delete_sensor))
+        .route("/sensors", put(update_sensor))
+        .route("/sensors/{sensor_id}", get(fetch_sensor_by_sensor_id))
+        .route(
+            "/devices/{device_id}/sensors",
+            get(fetch_sensors_by_device_id),
+        )
+        .with_state(pool)
+}
 
 #[utoipa::path(
     get,

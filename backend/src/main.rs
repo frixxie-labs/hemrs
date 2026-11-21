@@ -7,9 +7,9 @@ use tracing::{Level, info};
 use tracing_subscriber::FmtSubscriber;
 
 use crate::{
-    background_tasks::{handle_insert_measurement_bg_thread, refresh_views, update_metrics},
+    background_tasks::{refresh_views, update_metrics},
     handlers::create_router,
-    measurements::{NewMeasurement, latest::LatestMeasurements},
+    measurements::{NewMeasurement, ingest, latest::LatestMeasurements},
 };
 
 mod background_tasks;
@@ -147,7 +147,7 @@ async fn main() -> Result<(), anyhow::Error> {
             })
             .await
     });
-    let mut worker = tokio::spawn(handle_insert_measurement_bg_thread(
+    let mut worker = tokio::spawn(ingest::run(
         rx,
         insert_pool,
         insert_cache,

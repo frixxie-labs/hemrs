@@ -3,25 +3,10 @@ use axum::{
     extract::{MatchedPath, Request, State},
     middleware::{self, Next},
     response::Response,
-    routing::{delete, get, post, put},
-};
-use devices::{delete_device, fetch_devices, insert_device, update_device};
-use geo_events::{
-    fetch_earthquakes, fetch_lightning_strikes, store_earthquake, store_lightning_strikes,
-};
-use measurement_stream::{MeasurementStreamState, stream_measurements};
-use measurements::{
-    MeasurementState, fetch_all_latest_measurements, fetch_all_measurements,
-    fetch_latest_measurement, fetch_latest_measurement_by_device_id_and_sensor_id,
-    fetch_measurement_by_device_id, fetch_measurement_by_device_id_and_sensor_id,
-    fetch_measurements_by_date_range, fetch_measurements_count,
-    fetch_stats_by_device_id_and_sensor_id, store_measurements,
+    routing::{get, post},
 };
 use metrics::histogram;
 use metrics_exporter_prometheus::PrometheusHandle;
-use ping::ping;
-use sensors::fetch_sensors_by_device_id;
-use sensors::{delete_sensor, fetch_sensors, insert_sensor, update_sensor};
 use sqlx::Pool;
 use tokio::{
     sync::{broadcast, mpsc::Sender},
@@ -32,10 +17,7 @@ use tower_http::trace::TraceLayer;
 use tracing::{info, instrument};
 use utoipa::OpenApi;
 
-use crate::{
-    handlers::{devices::fetch_devices_by_id, sensors::fetch_sensor_by_sensor_id},
-    measurements::{MeasurementUpdate, NewMeasurement, latest::LatestMeasurements},
-};
+use crate::measurements::{MeasurementUpdate, NewMeasurement, latest::LatestMeasurements};
 
 mod devices;
 mod error;
@@ -81,91 +63,18 @@ pub fn create_router(
     tx: Sender<NewMeasurement>,
     measurement_updates: broadcast::Sender<MeasurementUpdate>,
 ) -> Router {
-    let measurement_state = MeasurementState {
-        pool: connection.clone(),
-        cache: cache.clone(),
-    };
-
-    let measurements = Router::new()
-        .route("/measurements", get(fetch_all_measurements))
-        .route("/measurements/latest", get(fetch_latest_measurement))
-        .route(
-            "/measurements/latest/all",
-            get(fetch_all_latest_measurements),
-        )
-        .route("/measurements/count", get(fetch_measurements_count))
-        .route("/measurements/range", get(fetch_measurements_by_date_range))
-        .with_state(measurement_state.clone())
-        .route("/measurements", post(store_measurements))
-        .with_state(tx.clone());
-
-    let devices = Router::new()
-        .route("/devices", get(fetch_devices))
-        .route("/devices", post(insert_device))
-        .route("/devices", delete(delete_device))
-        .route("/devices", put(update_device))
-        .route("/devices/{device_id}", get(fetch_devices_by_id))
-        .route(
-            "/devices/{device_id}/sensors",
-            get(fetch_sensors_by_device_id),
-        )
-        .with_state(connection.clone())
-        .route(
-            "/devices/{device_id}/measurements",
-            get(fetch_measurement_by_device_id),
-        )
-        .route(
-            "/devices/{device_id}/sensors/{sensor_id}/measurements",
-            get(fetch_measurement_by_device_id_and_sensor_id),
-        )
-        .route(
-            "/devices/{device_id}/sensors/{sensor_id}/measurements/latest",
-            get(fetch_latest_measurement_by_device_id_and_sensor_id),
-        )
-        .route(
-            "/devices/{device_id}/sensors/{sensor_id}/measurements/stats",
-            get(fetch_stats_by_device_id_and_sensor_id),
-        )
-        .with_state(measurement_state.clone());
-
-    let sensors = Router::new()
-        .route("/sensors", get(fetch_sensors))
-        .route("/sensors", post(insert_sensor))
-        .route("/sensors", delete(delete_sensor))
-        .route("/sensors", put(update_sensor))
-        .route("/sensors/{sensor_id}", get(fetch_sensor_by_sensor_id))
-        .with_state(connection.clone());
-
-    let geo_events = Router::new()
-        .route("/lightning", get(fetch_lightning_strikes))
-        .route("/lightning", post(store_lightning_strikes))
-        .route("/earthquakes", get(fetch_earthquakes))
-        .route("/earthquakes", post(store_earthquake))
-        .with_state(connection.clone());
-
-    let measurement_stream = Router::new()
-        .route(
-            "/devices/{device_id}/sensors/{sensor_id}/measurements/stream",
-            get(stream_measurements),
-        )
-        .with_state(MeasurementStreamState {
-            pool: connection.clone(),
-            cache,
-            updates: measurement_updates,
-        });
-
     Router::new()
-        .nest("/api", measurements)
-        .nest("/api", devices)
-        .nest("/api", sensors)
-        .nest("/api", geo_events)
-        .nest("/api", measurement_stream)
-        .route("/", post(store_measurements))
-        .with_state(tx)
-        .route("/status/ping", get(ping))
-        .route("/metrics", get(metrics))
+        .nest("/api", devices::router(connection.clone()))
+        .nest("/api", sensors::router(connection.clone()))
+        .nest("/api", geo_events::router(connection.clone()))
+        .nest(
+            "/api",
+            measurements::router(connection, cache, tx.clone(), measurement_updates),
+        )
+        .route("/", post(measurements::store_measurements).with_state(tx))
+        .route("/status/ping", get(ping::ping))
+        .route("/metrics", get(metrics).with_state(metrics_handler))
         .route("/openapi", get(get_openapi))
-        .with_state(metrics_handler)
         .layer(
             ServiceBuilder::new()
                 .layer(TraceLayer::new_for_http())
@@ -218,6 +127,7 @@ async fn metrics(State(handle): State<PrometheusHandle>) -> String {
         measurements::fetch_all_latest_measurements,
         measurements::fetch_stats_by_device_id_and_sensor_id,
         measurements::fetch_measurements_by_date_range,
+        measurements::fetch_history,
         measurement_stream::stream_measurements,
 
         // Geo events
@@ -236,6 +146,8 @@ async fn metrics(State(handle): State<PrometheusHandle>) -> String {
             crate::measurements::Measurement,
             crate::measurements::NewMeasurement,
             crate::measurements::NewMeasurements,
+            crate::measurements::history::BucketWidth,
+            crate::measurements::history::MeasurementBucket,
             crate::measurements::MeasurementStats,
             crate::measurements::MeasurementUpdate,
             crate::geo_events::lightning::NewLightningStrike,
@@ -263,6 +175,72 @@ pub async fn get_openapi() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[sqlx::test]
+    async fn history_serves_hourly_and_daily_buckets_for_one_series(pool: sqlx::PgPool) {
+        use super::*;
+        use axum::{
+            body::{Body, to_bytes},
+            http::Request,
+        };
+        use tower::ServiceExt;
+
+        sqlx::raw_sql(
+            "
+            INSERT INTO devices(name, location) VALUES ('test', 'lab');
+            INSERT INTO sensors(name, unit) VALUES ('temperature', 'C'), ('other', 'C');
+            INSERT INTO measurements(ts, device_id, sensor_id, value) VALUES
+               ('2030-01-01 01:10Z', 1, 1, 9), ('2030-01-01 00:05Z', 1, 1, 2),
+               ('2030-01-01 00:15Z', 1, 1, 4), ('2030-01-01 00:15Z', 1, 2, 99),
+               ('2030-01-02 00:05Z', 1, 1, 100);
+        ",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let app = create_router(
+            pool,
+            metrics_exporter_prometheus::PrometheusBuilder::new()
+                .build_recorder()
+                .handle(),
+            LatestMeasurements::new(8, std::time::Duration::from_secs(60)),
+            tokio::sync::mpsc::channel(1).0,
+            broadcast::channel(1).0,
+        );
+        let base = "/api/devices/1/sensors/1/measurements/history?start=2030-01-01T00:00:00Z";
+        for (resolution, expected) in [
+            (
+                "hourly",
+                serde_json::json!([
+                    {"start":"2030-01-01T00:00:00Z","min":2.0,"max":4.0,"avg":3.0,"count":2},
+                    {"start":"2030-01-01T01:00:00Z","min":9.0,"max":9.0,"avg":9.0,"count":1}
+                ]),
+            ),
+            (
+                "daily",
+                serde_json::json!([
+                    {"start":"2030-01-01T00:00:00Z","min":2.0,"max":9.0,"avg":5.0,"count":3}
+                ]),
+            ),
+        ] {
+            let req = Request::get(format!(
+                "{base}&end=2030-01-01T01:00:00Z&resolution={resolution}"
+            ))
+            .body(Body::empty())
+            .unwrap();
+            let response = app.clone().oneshot(req).await.unwrap();
+            assert_eq!(response.status(), 200);
+            let body = to_bytes(response.into_body(), 4096).await.unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+                expected
+            );
+        }
+        let reversed = Request::get(format!("{base}&end=2029-01-01T00:00:00Z&resolution=daily"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(app.oneshot(reversed).await.unwrap().status(), 400);
+    }
+
     #[tokio::test]
     async fn path_parameters_appear_in_their_path_template() {
         let doc: serde_json::Value = serde_json::from_str(&super::get_openapi().await).unwrap();

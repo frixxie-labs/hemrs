@@ -1,8 +1,13 @@
+use super::measurement_stream::{MeasurementStreamState, stream_measurements};
 use anyhow::Context;
 use axum::{
     Json,
     extract::{Path, Query, State},
     response::{IntoResponse, Response},
+};
+use axum::{
+    Router,
+    routing::{get, post},
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -15,11 +20,68 @@ use crate::devices::DeviceId;
 use crate::measurements::{
     Measurement, MeasurementStats, NewMeasurement, NewMeasurements,
     date_range::DateRange,
+    history::{BucketWidth, MeasurementBucket},
     latest::{LatestMeasurements, MeasurementKey},
 };
 use crate::sensors::SensorId;
 
 use super::error::HandlerError;
+
+pub(super) fn router(
+    pool: PgPool,
+    cache: LatestMeasurements,
+    tx: Sender<NewMeasurement>,
+    updates: tokio::sync::broadcast::Sender<crate::measurements::MeasurementUpdate>,
+) -> axum::Router {
+    let measurement_state = MeasurementState {
+        pool: pool.clone(),
+        cache: cache.clone(),
+    };
+
+    let measurements = Router::new()
+        .route("/measurements", get(fetch_all_measurements))
+        .route("/measurements/latest", get(fetch_latest_measurement))
+        .route(
+            "/measurements/latest/all",
+            get(fetch_all_latest_measurements),
+        )
+        .route("/measurements/count", get(fetch_measurements_count))
+        .route("/measurements/range", get(fetch_measurements_by_date_range))
+        .route(
+            "/devices/{device_id}/measurements",
+            get(fetch_measurement_by_device_id),
+        )
+        .route(
+            "/devices/{device_id}/sensors/{sensor_id}/measurements",
+            get(fetch_measurement_by_device_id_and_sensor_id),
+        )
+        .route(
+            "/devices/{device_id}/sensors/{sensor_id}/measurements/latest",
+            get(fetch_latest_measurement_by_device_id_and_sensor_id),
+        )
+        .route(
+            "/devices/{device_id}/sensors/{sensor_id}/measurements/stats",
+            get(fetch_stats_by_device_id_and_sensor_id),
+        )
+        .route(
+            "/devices/{device_id}/sensors/{sensor_id}/measurements/history",
+            get(fetch_history),
+        )
+        .with_state(measurement_state)
+        .route("/measurements", post(store_measurements))
+        .with_state(tx);
+    let measurement_stream = Router::new()
+        .route(
+            "/devices/{device_id}/sensors/{sensor_id}/measurements/stream",
+            get(stream_measurements),
+        )
+        .with_state(MeasurementStreamState {
+            pool,
+            cache,
+            updates,
+        });
+    measurements.merge(measurement_stream)
+}
 
 /// Shared state for measurement read endpoints.
 #[derive(Clone, Debug)]
@@ -29,6 +91,47 @@ pub struct MeasurementState {
 }
 
 type ApplicationState = State<MeasurementState>;
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct HistoryParams {
+    /// Earliest bucket start to include (RFC 3339).
+    start: DateTime<Utc>,
+    /// Latest bucket start to include (RFC 3339).
+    end: DateTime<Utc>,
+    resolution: BucketWidth,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/devices/{device_id}/sensors/{sensor_id}/measurements/history",
+    params(("device_id" = i32, Path), ("sensor_id" = i32, Path), HistoryParams),
+    responses(
+        (status = 200, description = "Nonempty UTC buckets ordered by start, with inclusive bounds on bucket starts", body = [MeasurementBucket]),
+        (status = 400, description = "Invalid range or resolution"),
+        (status = 500, description = "Internal server error")
+    )
+)]
+pub async fn fetch_history(
+    State(MeasurementState { pool, .. }): ApplicationState,
+    Path((device_id, sensor_id)): Path<(DeviceId, SensorId)>,
+    Query(params): Query<HistoryParams>,
+) -> Result<Json<Vec<MeasurementBucket>>, HandlerError> {
+    let range = DateRange::new(params.start, params.end).map_err(HandlerError::InvalidInput)?;
+    MeasurementBucket::read(
+        &pool,
+        MeasurementKey {
+            device_id,
+            sensor_id,
+        },
+        range,
+        params.resolution,
+    )
+    .await
+    .context("Failed to fetch measurement history")
+    .map(Json)
+    .map_err(Into::into)
+}
 
 #[utoipa::path(
     post,

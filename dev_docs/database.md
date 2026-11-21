@@ -89,7 +89,7 @@ Backfill: previously, `wictk_lightning` sent each strike as a `lat` measurement 
 
 ## Continuous Aggregates
 
-Created by `20261030120100_measurement_rollups.sql`, backfilled by the two `backfill_*` migrations, and given refresh policies by `20261030120400_measurement_rollup_policies.sql`. The policies come last so a policy run cannot race the initial refresh. Both use real-time aggregation (`materialized_only = false`) and are not yet used by the API.
+Created by `20261030120100_measurement_rollups.sql`, backfilled by the two `backfill_*` migrations, and given refresh policies by `20261030120400_measurement_rollup_policies.sql`. The policies come last so a policy run cannot race the initial refresh. Both use real-time aggregation (`materialized_only = false`) and serve the per-series measurement history endpoint.
 
 | View | Bucket | Refresh policy window | Columns |
 | --- | --- | --- | --- |

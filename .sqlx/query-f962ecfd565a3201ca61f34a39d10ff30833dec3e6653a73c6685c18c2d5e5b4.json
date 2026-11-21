@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bucket AS \"start!\", min AS \"min!\", max AS \"max!\", avg AS \"avg!\", count AS \"count!\" FROM measurements_hourly WHERE device_id = $1 AND sensor_id = $2 AND bucket BETWEEN $3 AND $4 ORDER BY bucket",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "start!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "measurements_hourly",
+            "name": "bucket"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "min!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "measurements_hourly",
+            "name": "min"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "max!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "measurements_hourly",
+            "name": "max"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "avg!",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "measurements_hourly",
+            "name": "avg"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "measurements_hourly",
+            "name": "count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "f962ecfd565a3201ca61f34a39d10ff30833dec3e6653a73c6685c18c2d5e5b4"
+}

@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bucket AS \"start!\", min AS \"min!\", max AS \"max!\", avg AS \"avg!\", count AS \"count!\" FROM measurements_daily WHERE device_id = $1 AND sensor_id = $2 AND bucket BETWEEN $3 AND $4 ORDER BY bucket",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "start!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "measurements_daily",
+            "name": "bucket"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "min!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "measurements_daily",
+            "name": "min"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "max!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "measurements_daily",
+            "name": "max"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "avg!",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "measurements_daily",
+            "name": "avg"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "measurements_daily",
+            "name": "count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "965efdacb9ea9655c617fa6af9dac1479a8f561c3df48f15d5054c67541e1f39"
+}

@@ -1,4 +1,5 @@
 use anyhow::Context;
+use axum::routing::{delete, get, post, put};
 use axum::{
     Json,
     extract::{Path, State},
@@ -9,6 +10,16 @@ use tracing::instrument;
 use crate::devices::{Device, DeviceId, NewDevice};
 
 use super::error::HandlerError;
+
+pub(super) fn router(pool: PgPool) -> axum::Router {
+    axum::Router::new()
+        .route("/devices", get(fetch_devices))
+        .route("/devices", post(insert_device))
+        .route("/devices", delete(delete_device))
+        .route("/devices", put(update_device))
+        .route("/devices/{device_id}", get(fetch_devices_by_id))
+        .with_state(pool)
+}
 
 #[utoipa::path(
     get,

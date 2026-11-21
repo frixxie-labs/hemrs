@@ -1,4 +1,5 @@
 use anyhow::Context;
+use axum::routing::{get, post};
 use axum::{
     Json,
     extract::{Query, State},
@@ -11,6 +12,16 @@ use tracing::instrument;
 use utoipa::IntoParams;
 
 use super::error::HandlerError;
+
+pub(super) fn router(pool: PgPool) -> axum::Router {
+    axum::Router::new()
+        .route("/lightning", get(fetch_lightning_strikes))
+        .route("/lightning", post(store_lightning_strikes))
+        .route("/earthquakes", get(fetch_earthquakes))
+        .route("/earthquakes", post(store_earthquake))
+        .with_state(pool)
+}
+
 use crate::{
     coordinates::Coordinates,
     geo_events::{

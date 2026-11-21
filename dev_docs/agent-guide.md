@@ -18,7 +18,7 @@ Use this file as the first stop before modifying HEMRS.
 
 - Backend router: `backend/src/handlers/mod.rs`
 - Backend startup: `backend/src/main.rs`
-- Backend background tasks: `backend/src/background_tasks.rs`
+- Backend background tasks: `backend/src/background_tasks.rs` (maintenance) and `backend/src/measurements/ingest.rs` (measurement ingestion)
 - Backend domain/data modules: `backend/src/devices.rs`, `backend/src/sensors.rs`, `backend/src/measurements.rs`
 - Frontend app setup: `frontend/main.ts`, `frontend/routes/_app.tsx`, `frontend/routes/_layout.tsx`
 - Frontend backend clients: `frontend/lib/*.ts`
@@ -29,7 +29,7 @@ Use this file as the first stop before modifying HEMRS.
 
 ## Common Workflows
 
-- Add a backend endpoint: update the handler module, route registration in `backend/src/handlers/mod.rs`, OpenAPI paths/components if relevant, domain query functions, tests, and frontend/plotter clients if they consume it.
+- Add a backend endpoint: update the handler module, feature router in the handler module, OpenAPI paths/components if relevant, domain query functions, tests, and frontend/plotter clients if they consume it.
 - Change measurement response shape: update Rust `Measurement`, SQL queries, OpenAPI schema, frontend `Measurement` interface, plotter `Measurement` Pydantic model, and tests.
 - Add a frontend page: add a route under `frontend/routes`, fetch data through `frontend/lib`, compose existing components where possible, and use existing Tailwind theme tokens.
 - Add a chart: add/extend a `BackendClient` method, prepare data in `plotter/chart_data.py`, render SVG with the theme helpers in `plotter/rendering.py`, and add a cached route in `plotter/app.py`. Expose a frontend helper in `frontend/lib/plotter.ts` if the UI needs it.

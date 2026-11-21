@@ -8,6 +8,8 @@ use utoipa::ToSchema;
 use crate::{devices::DeviceId, sensors::SensorId};
 
 pub mod date_range;
+pub mod history;
+pub mod ingest;
 pub mod latest;
 
 #[derive(Serialize, Deserialize, Clone, Debug, ToSchema)]
